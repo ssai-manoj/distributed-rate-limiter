@@ -1,0 +1,49 @@
+services:
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    command: redis-server --maxmemory 256mb --maxmemory-policy allkeys-lru
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  rate-limiter:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      - RL_REDIS_URL=redis://redis:6379/0
+      - RL_ALGORITHM=token_bucket
+      - RL_DEFAULT_BUCKET_CAPACITY=100
+      - RL_DEFAULT_REFILL_RATE=10
+      - RL_DEFAULT_RATE_LIMIT=100
+      - RL_DEFAULT_WINDOW_SECONDS=60
+    depends_on:
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # Sliding window variant (optional, runs on port 8001)
+  rate-limiter-sw:
+    build: .
+    ports:
+      - "8001:8000"
+    environment:
+      - RL_REDIS_URL=redis://redis:6379/1
+      - RL_ALGORITHM=sliding_window
+      - RL_DEFAULT_RATE_LIMIT=100
+      - RL_DEFAULT_WINDOW_SECONDS=60
+    depends_on:
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+    profiles:
+      - full
+
+volumes:
+  redis_data:
